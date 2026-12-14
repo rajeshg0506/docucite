@@ -79,11 +79,11 @@ jobs:
       - name: Build and start Docker Compose stack
         run: docker compose up -d --build
 
-      - name: Wait for backend health and probe endpoints
+      - name: Wait for stack health through nginx and probe endpoints
         run: |
           for i in $(seq 1 36); do
-            if curl -fsS http://127.0.0.1:8000/api/health | grep -q '"status":"ok"'; then
-              echo "Backend /api/health is OK"
+            if curl -fsS http://127.0.0.1:3000/api/health | grep -q '"status":"ok"'; then
+              echo "Backend /api/health via nginx is OK"
               curl -fsS http://127.0.0.1:3000/ >/dev/null
               echo "Frontend / is OK"
               exit 0

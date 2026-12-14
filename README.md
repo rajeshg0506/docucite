@@ -60,8 +60,7 @@ Set your `GEMINI_API_KEY` in `.env`. Never commit `.env` or expose the key to th
 ```bash
 docker compose up --build
 ```
-- Frontend: `http://localhost:3000`
-- Backend API: `http://localhost:8000`
+- App & API (proxied through Nginx): `http://localhost:3000` (backend port `8000` is internal to the Compose network)
 
 ### 3. Run Locally for Development
 
