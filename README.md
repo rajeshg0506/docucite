@@ -6,6 +6,22 @@ Upload `.pdf`, `.txt`, `.md`, and `.docx` files, ask questions in a streaming ch
 
 ---
 
+## Screenshots
+
+| Desktop Light (Chat & Citation Panel) | Desktop Dark (Chat & Citation Panel) |
+| --- | --- |
+| ![Desktop Light](docs/screenshots/desktop-light-chat.png) | ![Desktop Dark](docs/screenshots/desktop-dark-chat.png) |
+
+| Document Upload & Empty State | Server Error Banner |
+| --- | --- |
+| ![Desktop Upload](docs/screenshots/desktop-light-upload.png) | ![Error Banner](docs/screenshots/desktop-light-error.png) |
+
+| Mobile Light (Chat) | Mobile Dark (Citation Bottom Sheet) |
+| --- | --- |
+| ![Mobile Light](docs/screenshots/mobile-light-chat.png) | ![Mobile Dark Citation](docs/screenshots/mobile-dark-citation.png) |
+
+---
+
 ## Architecture
 
 ```mermaid
@@ -70,17 +86,19 @@ Open `http://localhost:5173`. Vite proxies `/api/*` requests to `http://127.0.0.
 
 ---
 
-## Makefile Commands
+## Makefile & Windows Commands
 
-| Target | Action |
-| --- | --- |
-| `make install` | Install backend editable package (`[dev]`) and frontend dependencies (`npm ci`) |
-| `make dev` | Start backend (`uvicorn --reload`) and frontend (`vite`) concurrently |
-| `make test` | Run `pytest` (backend) and `vitest` (frontend) |
-| `make lint` | Run `ruff check`, `ruff format --check`, `eslint`, and `prettier --check` |
-| `make format` | Auto-format backend (`ruff`) and frontend (`prettier`) |
-| `make build` | Build production frontend bundle and Docker images |
-| `make up` | Build and start the full stack with `docker compose up --build` |
+On macOS/Linux use `make <target>`; on Windows without `make`, use `.\scripts\dev.ps1 <target>` or root `npm run <script>`:
+
+| Target | PowerShell / npm equivalent | Action |
+| --- | --- | --- |
+| `make install` | `.\scripts\dev.ps1 install` / `npm run install:all` | Install backend dependencies (`requirements-dev.txt`) and frontend dependencies (`npm ci`) |
+| `make dev` | `.\scripts\dev.ps1 dev` / `npm run dev` | Start backend (`uvicorn --reload`) and frontend (`vite`) concurrently |
+| `make test` | `.\scripts\dev.ps1 test` / `npm test` | Run `pytest` (backend) and `vitest` (frontend) |
+| `make lint` | `.\scripts\dev.ps1 lint` / `npm run lint` | Run `ruff check`, `ruff format --check`, `eslint`, and `prettier --check` |
+| `make format` | `.\scripts\dev.ps1 format` / `npm run format` | Auto-format backend (`ruff`) and frontend (`prettier`) |
+| `make build` | `.\scripts\dev.ps1 build` / `npm run build` | Build production frontend bundle and Docker images (if Docker is installed) |
+| `make up` | `.\scripts\dev.ps1 up` / `npm run up` | Build and start the full stack with `docker compose up --build` |
 
 ---
 

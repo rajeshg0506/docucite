@@ -63,3 +63,37 @@ jobs:
 
       - name: Run Vitest
         run: npm test
+
+  docker:
+    name: Docker Build & Compose Smoke Test
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create smoke-test .env
+        run: |
+          cp .env.example .env
+          sed -i 's|^GEMINI_API_KEY=.*|GEMINI_API_KEY=ci-smoke-test-placeholder|' .env
+
+      - name: Build and start Docker Compose stack
+        run: docker compose up -d --build
+
+      - name: Wait for backend health and probe endpoints
+        run: |
+          for i in $(seq 1 36); do
+            if curl -fsS http://127.0.0.1:8000/api/health | grep -q '"status":"ok"'; then
+              echo "Backend /api/health is OK"
+              curl -fsS http://127.0.0.1:3000/ >/dev/null
+              echo "Frontend / is OK"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Timed out waiting for stack health"
+          docker compose logs
+          exit 1
+
+      - name: Tear down Docker Compose stack
+        if: always()
+        run: docker compose down -v

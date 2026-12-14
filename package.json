@@ -1,0 +1,15 @@
+{
+  "name": "docucite-workspace",
+  "private": true,
+  "scripts": {
+    "install:all": "powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 install",
+    "dev": "powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 dev",
+    "dev:backend": "powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 dev-backend",
+    "dev:frontend": "powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 dev-frontend",
+    "test": "powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 test",
+    "lint": "powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 lint",
+    "format": "powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 format",
+    "build": "powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 build",
+    "up": "powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 up"
+  }
+}
