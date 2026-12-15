@@ -1,15 +1,27 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown } from "lucide-react";
-import type { ChatMessage, SourcePassage } from "../types";
+import type { ChatMessage, FeedbackVote, SourcePassage } from "../types";
 import { MessageBubble } from "./MessageBubble";
 
 interface ChatThreadProps {
   messages: ChatMessage[];
   activeSource: SourcePassage | null;
+  isStreaming: boolean;
   onSelectSource: (source: SourcePassage, allSources: SourcePassage[]) => void;
+  onRegenerate: () => void;
+  onEditMessage: (messageId: string, newText: string) => void;
+  onFeedback: (messageId: string, vote: FeedbackVote | undefined) => void;
 }
 
-export function ChatThread({ messages, activeSource, onSelectSource }: ChatThreadProps) {
+export function ChatThread({
+  messages,
+  activeSource,
+  isStreaming,
+  onSelectSource,
+  onRegenerate,
+  onEditMessage,
+  onFeedback,
+}: ChatThreadProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const shouldFollowRef = useRef(true);
@@ -36,6 +48,14 @@ export function ChatThread({ messages, activeSource, onSelectSource }: ChatThrea
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   };
 
+  let lastAssistantId = "";
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i].role === "assistant") {
+      lastAssistantId = messages[i].id;
+      break;
+    }
+  }
+
   return (
     <div className="relative flex-1 overflow-hidden">
       <div
@@ -52,6 +72,11 @@ export function ChatThread({ messages, activeSource, onSelectSource }: ChatThrea
               message={message}
               activeSource={activeSource}
               onSelectSource={onSelectSource}
+              isLatestAssistant={message.id === lastAssistantId}
+              isStreamingThread={isStreaming}
+              onRegenerate={onRegenerate}
+              onEditMessage={onEditMessage}
+              onFeedback={onFeedback}
             />
           ))}
           <div ref={endRef} />

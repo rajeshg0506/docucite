@@ -45,7 +45,12 @@ class VectorStore(Protocol):
 
     async def delete_document(self, document_id: str) -> tuple[bool, int]: ...
 
-    async def query(self, query_embedding: list[float], top_k: int) -> list[RetrievedChunk]: ...
+    async def query(
+        self,
+        query_embedding: list[float],
+        top_k: int,
+        document_ids: list[str] | None = None,
+    ) -> list[RetrievedChunk]: ...
 
 
 class ChromaVectorStore:
@@ -203,17 +208,46 @@ class ChromaVectorStore:
     async def delete_document(self, document_id: str) -> tuple[bool, int]:
         return await asyncio.to_thread(self._delete_document_sync, document_id)
 
-    def _query_sync(self, query_embedding: list[float], top_k: int) -> list[RetrievedChunk]:
+    def _query_sync(
+        self,
+        query_embedding: list[float],
+        top_k: int,
+        document_ids: list[str] | None = None,
+    ) -> list[RetrievedChunk]:
+        where_filter: dict | None = None
+        if document_ids is not None:
+            unique_ids = [doc_id for doc_id in dict.fromkeys(document_ids) if doc_id]
+            if not unique_ids:
+                return []
+            where_filter = (
+                {"document_id": unique_ids[0]}
+                if len(unique_ids) == 1
+                else {"document_id": {"$in": unique_ids}}
+            )
+
         with self._lock:
             total = self._collection.count()
             if total == 0:
                 return []
-            n_results = min(top_k, total)
-            result = self._collection.query(
-                query_embeddings=[query_embedding],
-                n_results=n_results,
-                include=["documents", "metadatas", "distances", "embeddings"],
-            )
+            if where_filter is not None:
+                matching = self._collection.get(where=where_filter, include=[])
+                matching_count = len(matching.get("ids") or [])
+                if matching_count == 0:
+                    return []
+                n_results = min(top_k, matching_count)
+                result = self._collection.query(
+                    query_embeddings=[query_embedding],
+                    n_results=n_results,
+                    where=where_filter,
+                    include=["documents", "metadatas", "distances", "embeddings"],
+                )
+            else:
+                n_results = min(top_k, total)
+                result = self._collection.query(
+                    query_embeddings=[query_embedding],
+                    n_results=n_results,
+                    include=["documents", "metadatas", "distances", "embeddings"],
+                )
 
         docs = (result.get("documents") or [[]])[0]
         metas = (result.get("metadatas") or [[]])[0]
@@ -244,8 +278,55 @@ class ChromaVectorStore:
 
         return retrieved
 
-    async def query(self, query_embedding: list[float], top_k: int) -> list[RetrievedChunk]:
-        return await asyncio.to_thread(self._query_sync, query_embedding, top_k)
+    async def query(
+        self,
+        query_embedding: list[float],
+        top_k: int,
+        document_ids: list[str] | None = None,
+    ) -> list[RetrievedChunk]:
+        return await asyncio.to_thread(self._query_sync, query_embedding, top_k, document_ids)
+
+    def _get_document_chunks_sync(
+        self, document_id: str, limit: int = 40
+    ) -> tuple[DocumentMetadata | None, list[RetrievedChunk], int]:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM documents WHERE id = ?",
+                (document_id,),
+            ).fetchone()
+            if row is None:
+                return None, [], 0
+            metadata = self._row_to_metadata(row)
+            result = self._collection.get(
+                where={"document_id": document_id},
+                include=["documents", "metadatas"],
+            )
+
+        docs = result.get("documents") or []
+        metas = result.get("metadatas") or []
+        chunks: list[RetrievedChunk] = []
+        for idx, text in enumerate(docs):
+            meta = metas[idx] if idx < len(metas) else {}
+            raw_page = meta.get("page", -1)
+            page = int(raw_page) if isinstance(raw_page, int) and raw_page > 0 else None
+            chunks.append(
+                RetrievedChunk(
+                    document_id=str(meta.get("document_id", document_id)),
+                    filename=str(meta.get("filename", metadata.filename)),
+                    page=page,
+                    chunk_index=int(meta.get("chunk_index", 0)),
+                    text=str(text),
+                    score=1.0,
+                    embedding=[],
+                )
+            )
+        chunks.sort(key=lambda c: c.chunk_index)
+        return metadata, chunks[:limit], len(chunks)
+
+    async def get_document_chunks(
+        self, document_id: str, limit: int = 40
+    ) -> tuple[DocumentMetadata | None, list[RetrievedChunk], int]:
+        return await asyncio.to_thread(self._get_document_chunks_sync, document_id, limit)
 
     def _get_leading_chunks_sync(self, limit: int) -> list[RetrievedChunk]:
         with self._lock:

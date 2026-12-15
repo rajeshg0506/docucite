@@ -167,19 +167,27 @@ class RetrievalService:
         self,
         query: str,
         history: list[ChatHistoryMessage] | None = None,
+        document_ids: list[str] | None = None,
     ) -> list[SourcePassage]:
         effective_query = await self.rewrite_query(query, history or [])
         query_embedding = await self._embeddings.embed_query(effective_query)
 
-        candidates = await self._vector_store.query(
-            query_embedding,
-            top_k=self._settings.retrieval_top_k,
-        )
+        if document_ids is not None:
+            candidates = await self._vector_store.query(
+                query_embedding,
+                top_k=self._settings.retrieval_top_k,
+                document_ids=document_ids,
+            )
+        else:
+            candidates = await self._vector_store.query(
+                query_embedding,
+                top_k=self._settings.retrieval_top_k,
+            )
 
         threshold = self._settings.similarity_threshold
         filtered = [c for c in candidates if c.score >= threshold]
 
-        if _DOC_OVERVIEW_RE.search(effective_query):
+        if document_ids is None and _DOC_OVERVIEW_RE.search(effective_query):
             get_leading = getattr(self._vector_store, "get_leading_chunks", None)
             if callable(get_leading):
                 leading = await get_leading(self._settings.retrieval_final_k)

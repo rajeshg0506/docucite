@@ -62,8 +62,18 @@ class FakeLLMClient:
         query: str,
         sources: list[SourcePassage],
         history: list[ChatHistoryMessage],
+        allow_general_knowledge: bool | None = None,
+        detail_level: str = "detailed",
     ) -> AsyncIterator[str]:
-        self.calls.append({"query": query, "sources": sources, "history": history})
+        self.calls.append(
+            {
+                "query": query,
+                "sources": sources,
+                "history": history,
+                "allow_general_knowledge": allow_general_knowledge,
+                "detail_level": detail_level,
+            }
+        )
         for idx, token in enumerate(self.tokens):
             if self.fail_mid_stream and idx == 1:
                 raise RuntimeError("Simulated upstream stream failure")

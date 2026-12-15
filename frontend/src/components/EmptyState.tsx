@@ -1,12 +1,13 @@
-import { BookOpen, FileText } from "lucide-react";
-import type { UploadQueueItem } from "../types";
+import { BookOpen, Eye, FileText } from "lucide-react";
+import type { DocumentMetadata, UploadQueueItem } from "../types";
 import { UploadButton } from "./UploadButton";
 
 interface EmptyStateProps {
-  hasDocuments: boolean;
+  documents: DocumentMetadata[];
   uploadQueue: UploadQueueItem[];
   onFilesSelected: (files: File[]) => void;
   onDismissUploadItem: (id: string) => void;
+  onPreviewDocument: (id: string) => void;
   onSelectPrompt: (prompt: string) => void;
 }
 
@@ -17,12 +18,15 @@ const SAMPLE_PROMPTS = [
 ];
 
 export function EmptyState({
-  hasDocuments,
+  documents,
   uploadQueue,
   onFilesSelected,
   onDismissUploadItem,
+  onPreviewDocument,
   onSelectPrompt,
 }: EmptyStateProps) {
+  const hasDocuments = documents.length > 0;
+
   return (
     <div className="flex flex-1 items-center justify-center overflow-y-auto px-4 py-10">
       <div className="mx-auto max-w-lg text-center space-y-5">
@@ -46,7 +50,21 @@ export function EmptyState({
               </p>
             </div>
 
-            <div className="flex flex-col gap-2 pt-2 text-left">
+            <div className="flex flex-wrap justify-center gap-1.5">
+              {documents.slice(0, 5).map((doc) => (
+                <button
+                  key={doc.id}
+                  type="button"
+                  onClick={() => onPreviewDocument(doc.id)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+                >
+                  <Eye className="h-3 w-3 text-[var(--accent)]" aria-hidden="true" />
+                  <span className="max-w-[180px] truncate">{doc.filename}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-col gap-2 pt-1 text-left">
               {SAMPLE_PROMPTS.map((prompt) => (
                 <button
                   key={prompt}

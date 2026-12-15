@@ -64,6 +64,21 @@ class ChatHistoryMessage(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     history: list[ChatHistoryMessage] = Field(default_factory=list, max_length=20)
+    document_ids: list[str] | None = Field(default=None, max_length=50)
+    mode: Literal["strict", "hybrid"] | None = None
+    detail_level: Literal["concise", "detailed"] = "detailed"
+
+
+class DocumentPreviewChunk(BaseModel):
+    chunk_index: int
+    page: int | None = None
+    text: str
+
+
+class DocumentPreviewResponse(BaseModel):
+    document: DocumentMetadata
+    chunks: list[DocumentPreviewChunk]
+    total_chunks: int
 
 
 class SourcePassage(BaseModel):

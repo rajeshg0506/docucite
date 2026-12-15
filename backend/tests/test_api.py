@@ -211,3 +211,61 @@ def test_chat_handles_mid_stream_error_and_rate_limit(
         assert blocked.status_code == 429
         assert blocked.json()["error"]["code"] == "RATE_LIMIT_EXCEEDED"
         assert "Retry-After" in blocked.headers
+
+
+def test_document_preview_and_scoped_chat_and_controls(client, fake_llm: FakeLLMClient) -> None:
+    up_a = client.post(
+        "/api/documents",
+        files=[("files", ("alpha.txt", b"Quantum cryptography photonic lattice.", "text/plain"))],
+    )
+    up_b = client.post(
+        "/api/documents",
+        files=[("files", ("beta.txt", b"Beta invoices are net fifteen days.", "text/plain"))],
+    )
+    assert up_a.status_code == 200
+    assert up_b.status_code == 200
+    doc_a_id = up_a.json()["results"][0]["document"]["id"]
+    doc_b_id = up_b.json()["results"][0]["document"]["id"]
+
+    # Preview returns extracted chunks and 404 on missing document
+    preview = client.get(f"/api/documents/{doc_b_id}/preview")
+    assert preview.status_code == 200
+    preview_body = preview.json()
+    assert preview_body["document"]["filename"] == "beta.txt"
+    assert preview_body["total_chunks"] >= 1
+    assert "net fifteen days" in preview_body["chunks"][0]["text"]
+
+    assert client.get("/api/documents/nonexistent-id/preview").status_code == 404
+
+    # Scoped chat to doc A must not return doc B passages, and strict mode skips LLM
+    res_scoped_a = client.post(
+        "/api/chat",
+        json={
+            "message": "What are Beta billing invoices?",
+            "history": [],
+            "document_ids": [doc_a_id],
+            "mode": "strict",
+        },
+    )
+    assert res_scoped_a.status_code == 200
+    events_a = _parse_sse(res_scoped_a.text)
+    assert events_a[0] == ("sources", {"sources": []})
+    assert events_a[1] == ("token", {"token": NOT_FOUND_ANSWER})
+    assert fake_llm.calls == []
+
+    # Scoped chat to doc B with concise detail returns doc B source and forwards detail_level
+    res_scoped_b = client.post(
+        "/api/chat",
+        json={
+            "message": "What are Beta billing invoices?",
+            "history": [],
+            "document_ids": [doc_b_id],
+            "mode": "strict",
+            "detail_level": "concise",
+        },
+    )
+    assert res_scoped_b.status_code == 200
+    events_b = _parse_sse(res_scoped_b.text)
+    assert len(events_b[0][1]["sources"]) >= 1
+    assert events_b[0][1]["sources"][0]["filename"] == "beta.txt"
+    assert fake_llm.calls[-1]["detail_level"] == "concise"

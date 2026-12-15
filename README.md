@@ -142,11 +142,14 @@ Returns `{ "documents": [...] }` ordered by upload timestamp descending.
 ### `POST /api/documents`
 Multipart form upload (`files`) supporting `.pdf`, `.txt`, `.md`, `.docx`. Validates extension, MIME type, content signature, size, and SHA-256 deduplication. Returns `{ "results": [...] }` with per-file `ready`, `duplicate`, or `failed` statuses (single-file validation failures return `400`, `413`, or `415` JSON errors).
 
+### `GET /api/documents/{id}/preview`
+Returns metadata and ordered extracted text chunks (`chunks`, `total_chunks`) for a single indexed document.
+
 ### `DELETE /api/documents/{id}`
 Deletes the document record, stored upload file, and all associated vector chunks from Chroma.
 
 ### `POST /api/chat`
-Accepts `{ "message": "...", "history": [...] }` and streams `text/event-stream` (SSE) events:
+Accepts `{ "message": "...", "history": [...], "document_ids": [...], "mode": "hybrid" | "strict", "detail_level": "detailed" | "concise" }` and streams `text/event-stream` (SSE) events:
 1. `event: sources` — `{ "sources": [SourcePassage, ...] }` (always emitted first)
 2. `event: token` — `{ "token": "..." }`
 3. `event: error` — `{ "code": "...", "message": "..." }` (if generation fails)

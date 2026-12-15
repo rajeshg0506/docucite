@@ -2,14 +2,19 @@ import { Children, cloneElement, isValidElement, memo, useState, type ReactNode 
 import ReactMarkdown from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
-import { Check, Copy } from "lucide-react";
-import type { ChatMessage, SourcePassage } from "../types";
+import { Check, Copy, Pencil, RotateCcw, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import type { ChatMessage, FeedbackVote, SourcePassage } from "../types";
 import { CitationChip } from "./CitationChip";
 
 interface MessageBubbleProps {
   message: ChatMessage;
   activeSource: SourcePassage | null;
   onSelectSource: (source: SourcePassage, allSources: SourcePassage[]) => void;
+  isLatestAssistant?: boolean;
+  isStreamingThread?: boolean;
+  onRegenerate?: () => void;
+  onEditMessage?: (messageId: string, newText: string) => void;
+  onFeedback?: (messageId: string, vote: FeedbackVote | undefined) => void;
 }
 
 const CITATION_GROUP_RE = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
@@ -132,12 +137,92 @@ export const MessageBubble = memo(function MessageBubble({
   message,
   activeSource,
   onSelectSource,
+  isLatestAssistant = false,
+  isStreamingThread = false,
+  onRegenerate,
+  onEditMessage,
+  onFeedback,
 }: MessageBubbleProps) {
+  const [copiedAnswer, setCopiedAnswer] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [draftText, setDraftText] = useState(message.content);
+
   if (message.role === "user") {
+    const submitEdit = () => {
+      const trimmed = draftText.trim();
+      if (trimmed && onEditMessage) {
+        onEditMessage(message.id, trimmed);
+      }
+      setIsEditing(false);
+    };
+
     return (
-      <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-sm border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2.5 text-sm leading-relaxed text-[var(--text-primary)] md:max-w-[75%]">
-          <p className="whitespace-pre-wrap">{message.content}</p>
+      <div className="group flex justify-end">
+        <div className="flex max-w-[85%] flex-col items-end gap-1 md:max-w-[75%]">
+          {isEditing ? (
+            <div className="w-full min-w-[260px] rounded-2xl border border-[var(--accent)] bg-[var(--bg-surface)] p-3 shadow-sm">
+              <textarea
+                rows={3}
+                value={draftText}
+                onChange={(e) => setDraftText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    submitEdit();
+                  }
+                  if (e.key === "Escape") {
+                    setIsEditing(false);
+                    setDraftText(message.content);
+                  }
+                }}
+                aria-label="Edit your message"
+                autoFocus
+                className="w-full resize-none bg-transparent text-sm text-[var(--text-primary)] focus:outline-none"
+              />
+              <div className="mt-2 flex justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsEditing(false);
+                    setDraftText(message.content);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                  <span>Cancel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={submitEdit}
+                  disabled={!draftText.trim()}
+                  className="inline-flex items-center gap-1 rounded-md bg-[var(--accent)] px-2.5 py-1 text-xs font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-40"
+                >
+                  <Check className="h-3 w-3" aria-hidden="true" />
+                  <span>Resend</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="rounded-2xl rounded-br-sm border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2.5 text-sm leading-relaxed text-[var(--text-primary)]">
+                <p className="whitespace-pre-wrap">{message.content}</p>
+              </div>
+              {onEditMessage && !isStreamingThread && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftText(message.content);
+                    setIsEditing(true);
+                  }}
+                  aria-label="Edit and resend message"
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] opacity-0 transition-opacity hover:text-[var(--text-primary)] group-hover:opacity-100 focus-visible:opacity-100"
+                >
+                  <Pencil className="h-3 w-3" aria-hidden="true" />
+                  <span>Edit</span>
+                </button>
+              )}
+            </>
+          )}
         </div>
       </div>
     );
@@ -145,6 +230,16 @@ export const MessageBubble = memo(function MessageBubble({
 
   const wrapWithCitations = (children: ReactNode) =>
     injectCitations(children, message.sources, activeSource, onSelectSource);
+
+  const handleCopyAnswer = async () => {
+    try {
+      await navigator.clipboard.writeText(message.content);
+      setCopiedAnswer(true);
+      setTimeout(() => setCopiedAnswer(false), 1800);
+    } catch {
+      // Clipboard API unavailable
+    }
+  };
 
   return (
     <article className="space-y-2.5" aria-label="Assistant response">
@@ -170,6 +265,11 @@ export const MessageBubble = memo(function MessageBubble({
               p: ({ children }) => <p>{wrapWithCitations(children)}</p>,
               li: ({ children }) => <li>{wrapWithCitations(children)}</li>,
               blockquote: ({ children }) => <blockquote>{wrapWithCitations(children)}</blockquote>,
+              table: ({ children }) => (
+                <div className="overflow-x-auto">
+                  <table>{children}</table>
+                </div>
+              ),
               td: ({ children }) => <td>{wrapWithCitations(children)}</td>,
               th: ({ children }) => <th>{wrapWithCitations(children)}</th>,
               h1: ({ children }) => <h1>{wrapWithCitations(children)}</h1>,
@@ -234,6 +334,78 @@ export const MessageBubble = memo(function MessageBubble({
               </button>
             );
           })}
+        </div>
+      )}
+
+      {!message.isStreaming && message.content && (
+        <div className="flex flex-wrap items-center gap-1 pt-0.5">
+          <button
+            type="button"
+            onClick={() => void handleCopyAnswer()}
+            aria-label="Copy answer"
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+          >
+            {copiedAnswer ? (
+              <>
+                <Check className="h-3 w-3 text-[var(--accent)]" aria-hidden="true" />
+                <span>Copied</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3 w-3" aria-hidden="true" />
+                <span>Copy</span>
+              </>
+            )}
+          </button>
+
+          {isLatestAssistant && onRegenerate && !isStreamingThread && (
+            <button
+              type="button"
+              onClick={onRegenerate}
+              aria-label="Regenerate answer"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+            >
+              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+              <span>Regenerate</span>
+            </button>
+          )}
+
+          {onFeedback && (
+            <div
+              className="ml-1 flex items-center gap-0.5"
+              role="group"
+              aria-label="Answer feedback"
+            >
+              <button
+                type="button"
+                onClick={() => onFeedback(message.id, message.feedback === "up" ? undefined : "up")}
+                aria-label="Mark answer helpful"
+                aria-pressed={message.feedback === "up"}
+                className={`rounded-md p-1 transition-colors ${
+                  message.feedback === "up"
+                    ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                    : "text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <ThumbsUp className="h-3 w-3" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onFeedback(message.id, message.feedback === "down" ? undefined : "down")
+                }
+                aria-label="Mark answer not helpful"
+                aria-pressed={message.feedback === "down"}
+                className={`rounded-md p-1 transition-colors ${
+                  message.feedback === "down"
+                    ? "bg-[var(--danger-soft)] text-[var(--danger)]"
+                    : "text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <ThumbsDown className="h-3 w-3" aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </div>
       )}
     </article>

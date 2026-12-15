@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 from collections.abc import AsyncIterator
@@ -68,7 +69,11 @@ async def chat_stream(
     async def event_stream() -> AsyncIterator[str]:
         token_stream: AsyncIterator[str] | None = None
         try:
-            sources = await retrieval.retrieve(body.message, body.history)
+            sources = await retrieval.retrieve(
+                body.message,
+                body.history,
+                document_ids=body.document_ids,
+            )
             if await request.is_disconnected():
                 return
 
@@ -77,16 +82,26 @@ async def chat_stream(
                 {"sources": [source.model_dump() for source in sources]},
             )
 
-            if not sources and not settings.allow_general_knowledge:
+            allow_general = (
+                settings.allow_general_knowledge if body.mode is None else (body.mode == "hybrid")
+            )
+            if not sources and not allow_general:
                 yield _sse_event("token", {"token": NOT_FOUND_ANSWER})
                 yield _sse_event("done", {"grounded": False})
                 return
 
-            token_stream = llm_client.stream_answer(
-                query=body.message,
-                sources=sources,
-                history=body.history,
-            )
+            stream_kwargs: dict = {
+                "query": body.message,
+                "sources": sources,
+                "history": body.history,
+            }
+            sig = inspect.signature(llm_client.stream_answer)
+            if "allow_general_knowledge" in sig.parameters:
+                stream_kwargs["allow_general_knowledge"] = allow_general
+            if "detail_level" in sig.parameters:
+                stream_kwargs["detail_level"] = body.detail_level
+
+            token_stream = llm_client.stream_answer(**stream_kwargs)
             async for token in token_stream:
                 if await request.is_disconnected():
                     logger.info("Client disconnected during chat stream")

@@ -1,15 +1,34 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, Filter, Square, X } from "lucide-react";
+import type { AnswerMode, DetailLevel, DocumentMetadata } from "../types";
 
 interface ComposerProps {
   hasDocuments: boolean;
   isStreaming: boolean;
   isOffline: boolean;
+  answerMode: AnswerMode;
+  detailLevel: DetailLevel;
+  scopedDocuments: DocumentMetadata[];
+  onChangeAnswerMode: (mode: AnswerMode) => void;
+  onChangeDetailLevel: (detail: DetailLevel) => void;
+  onClearScope: () => void;
   onSend: (text: string) => void;
   onStop: () => void;
 }
 
-export function Composer({ hasDocuments, isStreaming, isOffline, onSend, onStop }: ComposerProps) {
+export function Composer({
+  hasDocuments,
+  isStreaming,
+  isOffline,
+  answerMode,
+  detailLevel,
+  scopedDocuments,
+  onChangeAnswerMode,
+  onChangeDetailLevel,
+  onClearScope,
+  onSend,
+  onStop,
+}: ComposerProps) {
   const [value, setValue] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -38,7 +57,92 @@ export function Composer({ hasDocuments, isStreaming, isOffline, onSend, onStop 
 
   return (
     <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3 md:px-8 md:py-4">
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-3xl space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
+              role="group"
+              aria-label="Answer grounding mode"
+            >
+              <button
+                type="button"
+                onClick={() => onChangeAnswerMode("hybrid")}
+                aria-pressed={answerMode === "hybrid"}
+                className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                  answerMode === "hybrid"
+                    ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                Docs + General
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeAnswerMode("strict")}
+                aria-pressed={answerMode === "strict"}
+                className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                  answerMode === "strict"
+                    ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                Docs only
+              </button>
+            </div>
+
+            <div
+              className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
+              role="group"
+              aria-label="Response detail level"
+            >
+              <button
+                type="button"
+                onClick={() => onChangeDetailLevel("detailed")}
+                aria-pressed={detailLevel === "detailed"}
+                className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                  detailLevel === "detailed"
+                    ? "bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                Detailed
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeDetailLevel("concise")}
+                aria-pressed={detailLevel === "concise"}
+                className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                  detailLevel === "concise"
+                    ? "bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                Concise
+              </button>
+            </div>
+          </div>
+
+          {scopedDocuments.length > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)]">
+              <Filter className="h-3 w-3" aria-hidden="true" />
+              <span className="max-w-[180px] truncate">
+                {scopedDocuments.length === 1
+                  ? scopedDocuments[0].filename
+                  : `${scopedDocuments.length} docs scoped`}
+              </span>
+              <button
+                type="button"
+                onClick={onClearScope}
+                aria-label="Clear document scope"
+                className="rounded-full p-0.5 hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
+              >
+                <X className="h-2.5 w-2.5" aria-hidden="true" />
+              </button>
+            </span>
+          )}
+        </div>
+
         <div
           className={`flex items-end gap-2 rounded-xl border bg-[var(--bg-surface)] px-3 py-2 shadow-sm transition-colors ${
             disabled
@@ -61,7 +165,7 @@ export function Composer({ hasDocuments, isStreaming, isOffline, onSend, onStop 
               isOffline
                 ? "Server is unavailable. Retry connection above..."
                 : hasDocuments
-                  ? "Ask a question about your documents... (Enter to send, Shift+Enter for new line)"
+                  ? "Ask a question about your documents... (Press / to focus)"
                   : "Upload at least one document to start asking questions..."
             }
             className="max-h-[180px] min-h-[24px] flex-1 resize-none bg-transparent py-1 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none disabled:cursor-not-allowed"
@@ -89,10 +193,6 @@ export function Composer({ hasDocuments, isStreaming, isOffline, onSend, onStop 
             </button>
           )}
         </div>
-        <p className="mt-1.5 text-center text-[11px] text-[var(--text-muted)]">
-          Answers prioritize your uploaded documents with citations and fall back to general
-          knowledge when needed.
-        </p>
       </div>
     </div>
   );

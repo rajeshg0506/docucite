@@ -17,6 +17,18 @@ export interface DocumentMetadata {
   created_at: string;
 }
 
+export interface DocumentPreviewChunk {
+  chunk_index: number;
+  page: number | null;
+  text: string;
+}
+
+export interface DocumentPreviewResponse {
+  document: DocumentMetadata;
+  chunks: DocumentPreviewChunk[];
+  total_chunks: number;
+}
+
 export interface UploadFileResult {
   filename: string;
   status: "ready" | "duplicate" | "failed";
@@ -43,6 +55,10 @@ export interface SourcePassage {
   text: string;
 }
 
+export type AnswerMode = "hybrid" | "strict";
+export type DetailLevel = "concise" | "detailed";
+export type FeedbackVote = "up" | "down";
+
 export interface ChatHistoryMessage {
   role: "user" | "assistant";
   content: string;
@@ -56,6 +72,15 @@ export interface ChatMessage {
   grounded?: boolean;
   isStreaming?: boolean;
   error?: string;
+  feedback?: FeedbackVote;
+}
+
+export interface SavedConversation {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: ChatMessage[];
 }
 
 export interface ApiErrorPayload {

@@ -95,4 +95,70 @@ describe("useChatStream", () => {
     });
     expect(result.current.streamError).toBeNull();
   });
+
+  it("forwards scope/mode/detail options, supports regenerate, editAndResend, and feedback", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(() =>
+        Promise.resolve(
+          makeSseResponse([
+            'event: sources\ndata: {"sources":[]}\n\n',
+            'event: token\ndata: {"token":"First answer"}\n\n',
+            'event: done\ndata: {"grounded":false}\n\n',
+          ])
+        )
+      );
+
+    const { result } = renderHook(() => useChatStream());
+
+    await act(async () => {
+      await result.current.sendMessage("Initial question", {
+        documentIds: ["doc-1"],
+        mode: "strict",
+        detailLevel: "concise",
+      });
+    });
+
+    const firstBody = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
+    expect(firstBody.document_ids).toEqual(["doc-1"]);
+    expect(firstBody.mode).toBe("strict");
+    expect(firstBody.detail_level).toBe("concise");
+
+    const assistantId = result.current.messages[1].id;
+    act(() => {
+      result.current.setFeedback(assistantId, "up");
+    });
+    expect(result.current.messages[1].feedback).toBe("up");
+
+    fetchSpy.mockImplementationOnce(() =>
+      Promise.resolve(
+        makeSseResponse([
+          'event: sources\ndata: {"sources":[]}\n\n',
+          'event: token\ndata: {"token":"Regenerated answer"}\n\n',
+          'event: done\ndata: {"grounded":false}\n\n',
+        ])
+      )
+    );
+    await act(async () => {
+      await result.current.regenerateLast();
+    });
+    expect(result.current.messages).toHaveLength(2);
+    expect(result.current.messages[1].content).toBe("Regenerated answer");
+
+    const userId = result.current.messages[0].id;
+    fetchSpy.mockImplementationOnce(() =>
+      Promise.resolve(
+        makeSseResponse([
+          'event: sources\ndata: {"sources":[]}\n\n',
+          'event: token\ndata: {"token":"Edited answer"}\n\n',
+          'event: done\ndata: {"grounded":false}\n\n',
+        ])
+      )
+    );
+    await act(async () => {
+      await result.current.editAndResend(userId, "Updated question");
+    });
+    expect(result.current.messages[0].content).toBe("Updated question");
+    expect(result.current.messages[1].content).toBe("Edited answer");
+  });
 });

@@ -1,7 +1,10 @@
 import type {
+  AnswerMode,
   ApiErrorPayload,
   ChatHistoryMessage,
+  DetailLevel,
   DocumentMetadata,
+  DocumentPreviewResponse,
   HealthResponse,
   SourcePassage,
   UploadFileResult,
@@ -61,6 +64,20 @@ export async function listDocuments(): Promise<DocumentMetadata[]> {
   }
   const data = (await res.json()) as { documents: DocumentMetadata[] };
   return data.documents;
+}
+
+export async function previewDocument(
+  documentId: string,
+  limit = 40
+): Promise<DocumentPreviewResponse> {
+  const res = await fetch(
+    `${API_BASE}/api/documents/${encodeURIComponent(documentId)}/preview?limit=${limit}`,
+    { headers: { Accept: "application/json" } }
+  );
+  if (!res.ok) {
+    throw await parseErrorResponse(res);
+  }
+  return (await res.json()) as DocumentPreviewResponse;
 }
 
 export async function deleteDocument(documentId: string): Promise<void> {
@@ -141,18 +158,36 @@ export interface StreamChatCallbacks {
   onDone: (grounded?: boolean) => void;
 }
 
+export interface StreamChatOptions {
+  documentIds?: string[] | null;
+  mode?: AnswerMode;
+  detailLevel?: DetailLevel;
+}
+
 export async function streamChat(
   message: string,
   history: ChatHistoryMessage[],
-  callbacks: StreamChatCallbacks
+  callbacks: StreamChatCallbacks,
+  options: StreamChatOptions = {}
 ): Promise<void> {
+  const payload: Record<string, unknown> = { message, history };
+  if (options.documentIds && options.documentIds.length > 0) {
+    payload.document_ids = options.documentIds;
+  }
+  if (options.mode) {
+    payload.mode = options.mode;
+  }
+  if (options.detailLevel) {
+    payload.detail_level = options.detailLevel;
+  }
+
   const response = await fetch(`${API_BASE}/api/chat`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Accept: "text/event-stream",
     },
-    body: JSON.stringify({ message, history }),
+    body: JSON.stringify(payload),
     signal: callbacks.signal,
   });
 

@@ -1,12 +1,14 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 
 from app.config import Settings
 from app.dependencies import get_ingestion_service, get_settings, get_vector_store
 from app.schemas import (
     DeleteDocumentResponse,
     DocumentListResponse,
+    DocumentPreviewChunk,
+    DocumentPreviewResponse,
     UploadDocumentsResponse,
     UploadFileResult,
 )
@@ -75,6 +77,39 @@ async def upload_documents(
         )
 
     return UploadDocumentsResponse(results=results)
+
+
+@router.get("/{document_id}/preview", response_model=DocumentPreviewResponse)
+async def preview_document(
+    document_id: str,
+    limit: int = Query(default=40, ge=1, le=200),
+    vector_store: VectorStore = Depends(get_vector_store),
+) -> DocumentPreviewResponse:
+    """Return extracted text chunks for a single document."""
+    get_chunks = getattr(vector_store, "get_document_chunks", None)
+    if not callable(get_chunks):
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail="Document preview is not supported by the active vector store.",
+        )
+    metadata, chunks, total_chunks = await get_chunks(document_id, limit=limit)
+    if metadata is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document not found.",
+        )
+    return DocumentPreviewResponse(
+        document=metadata,
+        chunks=[
+            DocumentPreviewChunk(
+                chunk_index=chunk.chunk_index,
+                page=chunk.page,
+                text=chunk.text,
+            )
+            for chunk in chunks
+        ],
+        total_chunks=total_chunks,
+    )
 
 
 @router.delete("/{document_id}", response_model=DeleteDocumentResponse)

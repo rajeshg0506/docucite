@@ -86,6 +86,8 @@ class LLMClient(Protocol):
         query: str,
         sources: list[SourcePassage],
         history: list[ChatHistoryMessage],
+        allow_general_knowledge: bool | None = None,
+        detail_level: str = "detailed",
     ) -> AsyncIterator[str]: ...
 
     async def rewrite_query(
@@ -152,6 +154,8 @@ class GeminiLLMClient:
         query: str,
         sources: list[SourcePassage],
         history: list[ChatHistoryMessage],
+        allow_general_knowledge: bool | None = None,
+        detail_level: str = "detailed",
     ) -> AsyncIterator[str]:
         client = self._require_client()
         contents: list[types.Content] = [
@@ -162,16 +166,24 @@ class GeminiLLMClient:
             for msg in history[-(self._settings.rewrite_history_turns * 2) :]
         ]
 
+        use_hybrid = (
+            self._settings.allow_general_knowledge
+            if allow_general_knowledge is None
+            else allow_general_knowledge
+        )
         if sources:
             user_text = build_grounded_user_prompt(query, sources)
-            system_instruction = (
-                HYBRID_SYSTEM_PROMPT
-                if self._settings.allow_general_knowledge
-                else STRICT_SYSTEM_PROMPT
-            )
+            system_instruction = HYBRID_SYSTEM_PROMPT if use_hybrid else STRICT_SYSTEM_PROMPT
         else:
             user_text = query.strip()
             system_instruction = GENERAL_SYSTEM_PROMPT
+
+        if detail_level == "concise":
+            system_instruction = (
+                f"{system_instruction}\n\n"
+                "Format preference: Keep the response concise and scannable "
+                "with short bullet points."
+            )
 
         contents.append(
             types.Content(
